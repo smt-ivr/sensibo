@@ -33,6 +33,14 @@ const html = String.raw`<!DOCTYPE html>
   td:first-child { color:var(--muted); width:45%; }
   details { margin-top:12px; }
   summary { cursor:pointer; color:var(--accent); font-size:14px; }
+  .num { display:inline-block; min-width:28px; padding:0 8px; margin-left:8px; border-radius:6px; background:var(--accent); color:#fff; text-align:center; font-size:15px; }
+  .builder { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; display:none; }
+  .builder h2 { margin:0 0 8px; font-size:17px; }
+  .builder input { flex:none; min-width:0; }
+  .builder label { display:inline-flex; align-items:center; gap:6px; margin:4px 0 4px 16px; cursor:pointer; }
+  .builder .hint { color:var(--muted); font-size:13px; margin:6px 0; }
+  .builder pre { max-height:none; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   pre { direction:ltr; text-align:left; background:#f0f2f5; padding:10px; border-radius:6px; overflow:auto; max-height:420px; font-size:12px; }
 </style>
 </head>
@@ -48,6 +56,13 @@ const html = String.raw`<!DOCTYPE html>
 <main>
   <div id="status">הזן מפתח API כדי לראות את המזגנים בחשבון.</div>
   <div id="summary" class="summary"></div>
+  <section id="builder" class="builder">
+    <h2>בניית שלוחה בימות המשיח</h2>
+    <div class="hint">סמן את המזגנים שהשלוחה תשלוט בהם. כל פקודה תישלח לכולם יחד, פעמיים. העתק את הקוד לקובץ ext.ini של השלוחה.</div>
+    <div id="picks"></div>
+    <pre id="extcode"></pre>
+    <div class="row"><button type="button" id="copy">העתק קוד</button><span id="copied" class="hint"></span></div>
+  </section>
   <div id="cards" class="cards"></div>
 </main>
 <script>
@@ -98,11 +113,11 @@ const html = String.raw`<!DOCTYPE html>
     return out ? '<table>' + out + '</table>' : '<div class="sub">אין נתונים</div>';
   }
 
-  function card(d) {
+  function card(d, i) {
     var alive = d.connectionStatus && d.connectionStatus.isAlive;
     var room = (d.room && d.room.name) || 'ללא שם';
     var h = '<div class="card">';
-    h += '<h2>' + esc(room) + '</h2>';
+    h += '<h2><span class="num" title="המספר לשימוש ב-device_index">' + (i + 1) + '</span>' + esc(room) + '</h2>';
     h += '<div class="sub">' + esc([d.productModel, d.id].filter(Boolean).join(' · ')) + '</div>';
     h += '<span class="pill ' + (alive ? 'ok' : 'bad') + '">' + (alive ? 'מחובר' : 'מנותק') + '</span>';
     if (d.connectionStatus && d.connectionStatus.lastSeen) {
@@ -163,6 +178,32 @@ const html = String.raw`<!DOCTYPE html>
     }).catch(function (e) { box.textContent = e.message; delete det.dataset.loaded; });
   }
 
+  var EXT_URL = location.origin + '/sensibo/yemot';
+  function updateCode() {
+    var nums = Array.prototype.map.call(document.querySelectorAll('#picks input:checked'), function (c) { return c.value; });
+    var lines = ['type=api', 'api_link=' + EXT_URL, 'api_add_0=apiKey=' + keyInput.value.trim()];
+    if (nums.length) lines.push('api_add_1=device_index=' + nums.join('-'));
+    document.getElementById('extcode').textContent = nums.length ? lines.join('\n') : 'יש לסמן לפחות מזגן אחד';
+    document.getElementById('copy').disabled = !nums.length;
+    document.getElementById('copied').textContent = '';
+  }
+  function buildPicker(devs) {
+    var picks = document.getElementById('picks');
+    picks.innerHTML = devs.map(function (d, i) {
+      var alive = d.connectionStatus && d.connectionStatus.isAlive;
+      return '<label><input type="checkbox" value="' + (i + 1) + '"> ' + (i + 1) + ' · ' +
+        esc((d.room && d.room.name) || d.id) + (alive ? '' : ' (מנותק)') + '</label>';
+    }).join('');
+    Array.prototype.forEach.call(picks.querySelectorAll('input'), function (c) { c.addEventListener('change', updateCode); });
+    document.getElementById('builder').style.display = devs.length ? 'block' : 'none';
+    updateCode();
+  }
+  document.getElementById('copy').addEventListener('click', function () {
+    var text = document.getElementById('extcode').textContent;
+    var done = function () { document.getElementById('copied').textContent = 'הועתק'; };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+  });
+
   function load() {
     var key = keyInput.value.trim();
     if (!key) return;
@@ -177,6 +218,7 @@ const html = String.raw`<!DOCTYPE html>
       summaryEl.textContent = 'בחשבון זה ' + devs.length + ' מזגנים' +
         (devs.length ? ': ' + devs.map(function (d) { return (d.room && d.room.name) || d.id; }).join(', ') : '');
       cardsEl.innerHTML = devs.map(card).join('');
+      buildPicker(devs);
       Array.prototype.forEach.call(cardsEl.querySelectorAll('details[data-id]'), function (det) {
         det.addEventListener('toggle', function () { if (det.open) loadHistory(det); });
       });
@@ -189,6 +231,7 @@ const html = String.raw`<!DOCTYPE html>
   document.getElementById('f').addEventListener('submit', function (e) { e.preventDefault(); load(); });
   document.getElementById('forget').addEventListener('click', function () {
     localStorage.removeItem(STORE); keyInput.value = ''; cardsEl.innerHTML = ''; summaryEl.textContent = '';
+    document.getElementById('builder').style.display = 'none';
     statusEl.className = ''; statusEl.textContent = 'המפתח נמחק מהדפדפן.';
   });
 
