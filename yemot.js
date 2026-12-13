@@ -1,4 +1,6 @@
-// כל פעולה נשלחת לכל המזגנים בחשבון יחד, וכל פקודה נשלחת פעמיים
+// כל פעולה נשלחת לכל המזגנים שנבחרו יחד, וכל פקודה נשלחת פעמיים.
+// device_index בוחר מזגנים לפי מספרם בחשבון, למשל device_index=2-3 (אפשר גם 2,3).
+// בלי device_index פועלים כל המזגנים בחשבון.
 const SEND_TIMES = 2;
 const DELAY_BETWEEN_SENDS_MS = 1500;
 
@@ -10,6 +12,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default async function yemotHandler(request, env) {
     const url = new URL(request.url);
+    const deviceIndex = url.searchParams.get('device_index');
     const acAction = url.searchParams.get('ac_action');
     const acVal = url.searchParams.get('ac_val');
 
@@ -33,13 +36,23 @@ export default async function yemotHandler(request, env) {
         }
     };
 
-    const devices = await getDevices();
+    const allDevices = await getDevices();
 
-    if (devices.length === 0) {
+    if (allDevices.length === 0) {
         return textResponse("id_list_message=t-לא נמצאו מזגנים בחשבון זה&");
     }
 
-    const roomName = (device) => (device.room?.name || 'מזגן').replace(/\./g, '');
+    let devices = allDevices;
+    if (deviceIndex) {
+        const indexes = [...new Set(deviceIndex.split(/[^0-9]+/).filter(Boolean).map(Number))];
+        devices = indexes.map((i) => allDevices[i - 1]).filter(Boolean);
+        if (devices.length === 0) {
+            return textResponse("id_list_message=t-מזגן לא קיים&");
+        }
+    }
+
+    // מסירים תווים שמשבשים את ההקראה בימות המשיח
+    const roomName = (device) => (device.room?.name || 'מזגן').replace(/[.=&,"']/g, '');
 
     const translateMode = (mode) => {
         const modes = { 'cool': 'קירור', 'heat': 'חימום', 'fan': 'אוורור', 'dry': 'ייבוש', 'auto': 'אוטומט' };
