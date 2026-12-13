@@ -51,17 +51,17 @@ export default async function yemotHandler(request, env) {
         }
     }
 
-    // מסירים תווים שמשבשים את ההקראה בימות המשיח
-    const roomName = (device) => (device.room?.name || 'מזגן').replace(/[.=&,"']/g, '');
+    // מסירים תווים שמשבשים את ההקראה בימות המשיח (כולל מקף, שאסור בטקסט)
+    const roomName = (device) => (device.room?.name || 'מזגן').replace(/[.=&,"'-]/g, ' ').replace(/\s+/g, ' ').trim();
 
     const translateMode = (mode) => {
         const modes = { 'cool': 'קירור', 'heat': 'חימום', 'fan': 'אוורור', 'dry': 'ייבוש', 'auto': 'אוטומט' };
-        return modes[mode] || mode;
+        return modes[mode] || mode || 'ללא נתון';
     };
 
     const translateFan = (fan) => {
         const fans = { 'low': 'נמוך', 'medium': 'בינוני', 'high': 'גבוה', 'auto': 'אוטומט' };
-        return fans[fan] || fan;
+        return fans[fan] || fan || 'ללא נתון';
     };
 
     const translateSwing = (swing) => {
@@ -76,7 +76,7 @@ export default async function yemotHandler(request, env) {
     // פונקציה שממירה מספרים עם עשרוני למילה "נקודה" כדי לא להפיל את ימות המשיח
     const formatSpeakableNumber = (num) => {
         if (num === undefined || num === null) return 'לא ידוע';
-        return num.toString().replace(/\./g, ' נקודה ');
+        return num.toString().replace(/\./g, ' נקודה ').replace(/-/g, 'מינוס ');
     };
 
     if (!acAction) {
